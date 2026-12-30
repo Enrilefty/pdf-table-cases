@@ -1,6 +1,42 @@
 # PDF Table Cases
 
-Five small, synthetic PDF tables with human-readable expected CSVs. Use one case to test an extraction pipeline. Compare any parser's output with standard Python:
+**Does your parser keep the first row on page two?** The [two-page PDF](cases/missing-top-rule/sample.pdf) shows **P02 | Folded paper | 5** above P03. The horizontal rule above P02 is missing. All three parsers detected two tables, but their output differed from one another by one record. [Expected CSV](cases/missing-top-rule/expected.csv)
+
+| Parser and settings | Page two output | Exact CSV matches across all five fixtures |
+| --- | --- | --- |
+| pdfplumber 0.11.11 · default `extract_tables()` | P03 | 2/5 |
+| PyMuPDF 1.27.2.3 · default `find_tables()` | P03 | 2/5 |
+| Camelot 2.3.0 · `flavor="lattice"`, all pages | P02, P03 | 3/5 |
+
+These are five designed cases with known answers. An exact match requires every logical record in order. Repeated headers and rows split across pages need additional handling in all three runs. [Results by fixture](RESULTS.md)
+
+### Reproduce the comparison
+
+From the repository root, run any one of these commands with [uv](https://docs.astral.sh/uv/). Each installs only the selected parser and its dependencies in an isolated environment.
+
+    uv run --isolated --no-project --with pdfplumber==0.11.11 python compare.py pdfplumber
+    uv run --isolated --no-project --with PyMuPDF==1.27.2.3 python compare.py pymupdf
+    uv run --isolated --no-project --with camelot-py==2.3.0 python compare.py camelot
+
+### Recover P02 with pdfplumber
+
+On page two of this fixture, the four vertical column boundaries all begin at the missing top rule. Supply that coordinate to the extractor:
+
+```python
+import pdfplumber
+
+with pdfplumber.open("cases/missing-top-rule/sample.pdf") as doc:
+    page = doc.pages[1]
+    top = min(edge["top"] for edge in page.vertical_edges)
+    print(page.extract_table({"explicit_horizontal_lines": [top]}))
+    # [['P02', 'Folded paper', '5'], ['P03', 'Amber glass', '1']]
+```
+
+Use this when the vertical lines belong to one table and begin at its top. Other page decorations or multiple tables can give a different coordinate.
+
+### Test your own extractor
+
+Compare its output against an expected CSV with standard Python:
 
     python check.py cases/missing-top-rule/expected.csv candidate.csv
 
